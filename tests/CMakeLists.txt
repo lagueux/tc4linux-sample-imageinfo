@@ -25,6 +25,7 @@ add_executable(imageinfo_tests
   xmp_concurrency_tests.cpp
   manifest_tests.cpp
   plugin_wire_tests.cpp
+  adversarial_tests.cpp
 )
 target_link_libraries(imageinfo_tests
   PRIVATE
