@@ -17,8 +17,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
+#include <string>
 
 namespace imageinfo::exiv2compat {
 
@@ -37,17 +39,18 @@ using ExivError = Exiv2::AnyError;
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
+// Both API versions hand back a std::unique_ptr: the 0.27 std::auto_ptr is
+// converted here so it never reaches (and never warns in) calling code.
+using ImagePtr = std::unique_ptr<Exiv2::Image>;
 #if EXIV2_TEST_VERSION(0, 28, 0)
-using ImagePtr = Exiv2::Image::UniquePtr;
 inline ImagePtr openImage(const std::string &path) {
     Exiv2::BasicIo::UniquePtr io = std::make_unique<Exiv2::FileIo>(path);
     return Exiv2::ImageFactory::open(std::move(io));
 }
 #else
-using ImagePtr = Exiv2::Image::AutoPtr;
 inline ImagePtr openImage(const std::string &path) {
     Exiv2::BasicIo::AutoPtr io(new Exiv2::FileIo(path));
-    return Exiv2::ImageFactory::open(io);
+    return ImagePtr(Exiv2::ImageFactory::open(io).release());
 }
 #endif
 #if defined(__GNUC__)
