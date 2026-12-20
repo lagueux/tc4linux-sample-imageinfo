@@ -1,0 +1,22 @@
+{
+  "id": "com.tc4linux.sample.imageinfo",
+  "displayName": "Image Info (sample)",
+  "version": "1.0.0",
+  "minHostVersion": "1.0.0",
+  "types": ["content"],
+  "fields": [
+    "imageinfo.dpi",
+    "imageinfo.colorProfile",
+    "imageinfo.cameraMake",
+    "imageinfo.cameraModel",
+    "imageinfo.lens",
+    "imageinfo.dateTaken",
+    "imageinfo.exposureTime",
+    "imageinfo.aperture",
+    "imageinfo.iso",
+    "imageinfo.focalLength",
+    "imageinfo.orientation",
+    "imageinfo.megapixels"
+  ],
+  "executable": "ImageInfo"
+}
