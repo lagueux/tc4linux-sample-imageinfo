@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.compiler }} (Ubuntu 24.04, exiv2 0.27)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install toolchain, Qt6 Core and exiv2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ clang pkg-config qt6-base-dev libexiv2-dev shellcheck
+          pkg-config --modversion exiv2
+
+      - name: Configure (-Werror)
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DIMAGEINFO_WERROR=ON \
+            -DCMAKE_CXX_COMPILER=${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package with make-plugin.sh
+        run: |
+          set -euo pipefail
+          shellcheck make-plugin.sh
+          OUT_DIR="$RUNNER_TEMP/uat" ./make-plugin.sh release
+          B="$RUNNER_TEMP/uat/ImageInfo.tc4lplugin"
+          test ! -L "$B"
+          test -z "$(find "$B" ! -type f ! -type d)"
+          test "$(stat -c %a "$B/Contents/Linux/ImageInfo")" = 755
+          test -f "$B/Contents/Resources/manifest.json"
+          test ! -e "$B/Contents/CHECKSUMS"
+
+  sanitize:
+    name: ${{ matrix.sanitizer }} (Ubuntu 24.04, clang)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, tsan]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install toolchain, Qt6 Core and exiv2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ clang pkg-config qt6-base-dev libexiv2-dev
+
+      - name: Lower ASLR entropy for TSan
+        if: matrix.sanitizer == 'tsan'
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DIMAGEINFO_SANITIZE=${{ matrix.sanitizer }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+        run: ctest --test-dir build --output-on-failure
